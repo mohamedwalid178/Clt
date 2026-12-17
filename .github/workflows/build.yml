@@ -1,0 +1,53 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Locate project
+        id: loc
+        run: |
+          ROOT="."
+          if [ ! -f settings.gradle ]; then
+            if [ -f project.zip ]; then
+              unzip -q -o project.zip -d _unpacked
+              FOUND="$(find _unpacked -name settings.gradle | head -n 1)"
+              if [ -z "$FOUND" ]; then
+                echo "settings.gradle not found inside project.zip"
+                exit 1
+              fi
+              ROOT="$(dirname "$FOUND")"
+            else
+              echo "No settings.gradle and no project.zip"
+              exit 1
+            fi
+          fi
+          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+
+      - name: Build debug APK
+        working-directory: ${{ steps.loc.outputs.root }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Calculator-APK
+          path: ${{ steps.loc.outputs.root }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
